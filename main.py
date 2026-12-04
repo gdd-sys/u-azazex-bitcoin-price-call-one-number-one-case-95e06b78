@@ -32,6 +32,11 @@ def main() -> int:
     if not text.strip():
         print("entry is blank", file=sys.stderr)
         return 1
+    # A stray control character would corrupt the entry or break the
+    # grader's parse, so reject it instead of writing it out.
+    if any(ord(ch) < 32 and ch not in "\t\n" for ch in text):
+        print("entry contains a control character", file=sys.stderr)
+        return 1
 
     # The grader provides a writable /output directory. Locally it may
     # not exist or be writable, so fall back to ./output/entry.txt.
@@ -46,6 +51,12 @@ def main() -> int:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
+            # Read back and verify: a silent partial write must fail loudly
+            # rather than leave a truncated entry for the grader.
+            with open(path, "r", encoding="utf-8", newline="\n") as f:
+                if f.read() != text:
+                    print(f"verification failed for {path}", file=sys.stderr)
+                    return 1
             print(f"wrote {len(text)} characters to {path}")
             return 0
         except OSError as exc:  # pragma: no cover - environment dependent
